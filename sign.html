@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>電子サイン</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:"BIZ UDPGothic","Hiragino Sans","Yu Gothic UI",sans-serif;background:#eef1f5;color:#1c2733;font-size:16px;line-height:1.6;-webkit-text-size-adjust:100%}
+header{background:#1c3a7a;color:#fff;padding:12px 16px;font-weight:700;font-size:17px}
+main{padding:14px;max-width:640px;margin:0 auto}
+.card{background:#fff;border-radius:10px;padding:14px 16px;margin-bottom:12px;box-shadow:0 1px 3px #0002}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 12px}
+dt{color:#5b6b7b;font-size:13px;padding-top:3px}dd{margin:0;font-weight:700}
+.roles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.role{border:2px solid #b9c4d0;background:#fff;border-radius:10px;padding:14px 8px;font-size:16px;font-weight:700;text-align:center;color:#1c2733}
+.role.on{border-color:#1f5fbf;background:#e8f0ff}
+.role.done{background:#e6f4ea;border-color:#1f8a4c;color:#1f8a4c}
+.role small{display:block;font-weight:400;font-size:12px}
+label{display:block;font-size:13px;font-weight:700;margin:10px 0 4px}
+input[type=text]{width:100%;font-size:18px;padding:10px;border:1px solid #b9c4d0;border-radius:8px}
+
+.pad{position:relative;border:2px dashed #7d8b99;border-radius:10px;background:#fff;height:200px;overflow:hidden}
+.pad canvas{width:100%;height:100%;display:block;touch-action:none}
+.pad .hint{position:absolute;left:0;right:0;bottom:44px;border-bottom:1px solid #b9c4d0;margin:0 18px;pointer-events:none}
+.pad .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#a5b0bc;pointer-events:none;font-size:15px}
+.agree{display:flex;gap:10px;align-items:flex-start;border:1px solid #b9c4d0;border-radius:8px;padding:12px;margin:8px 0;font-size:15px;font-weight:700}
+.agree input{width:24px;height:24px;flex:none;margin:0}
+.btns{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:12px}
+button{font:inherit}
+.btn{border:1px solid #b9c4d0;background:#fff;border-radius:10px;padding:14px;font-weight:700}
+.btn.primary{background:#1f5fbf;border-color:#1f5fbf;color:#fff}
+.btn:disabled{opacity:.45}
+.msg{border-radius:8px;padding:10px 12px;margin-bottom:12px;font-weight:700}
+.msg.ok{background:#e6f4ea;color:#17683a}.msg.ng{background:#fdecea;color:#a31919;border:2px solid #c62828}
+.msg ul{margin:6px 0 0;padding-left:20px;font-weight:400}
+.small{font-size:12.5px;color:#5b6b7b}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>✍ 電子サイン（個別支援計画）</header>
+<main>
+  <div id="err" class="msg ng" hidden></div>
+  <div id="okMsg" class="msg ok" hidden></div>
+  <div id="body" hidden>
+    <div class="card">
+      <dl>
+        <dt>利用者</dt><dd id="iClient"></dd>
+        <dt>書類</dt><dd id="iDoc"></dd>
+        <dt id="iDateLabel"></dt><dd id="iDate"></dd>
+        <dt>署名日</dt><dd id="iToday"></dd>
+      </dl>
+      <p class="small">署名日は、今日の日付がこの端末で自動的に記録されます（変更できません）。</p>
+    </div>
+    <div class="card">
+      <label style="margin-top:0">署名する人</label>
+      <div class="roles" id="roles"></div>
+    </div>
+    <div class="card" id="signCard" hidden>
+      <div id="blocked" class="msg ng" hidden></div>
+      <div id="signArea">
+        <label style="margin-top:0">お名前</label>
+        <input type="text" id="name" autocomplete="off">
+        <div id="agreeBox"></div>
+        <label>下の枠の中に、指で署名してください</label>
+        <div class="pad"><canvas id="cv"></canvas><div class="hint"></div><div class="ph" id="ph">ここに署名</div></div>
+        <div class="btns"><button class="btn" id="clear">書き直す</button><button class="btn primary" id="send" disabled>署名を登録する</button></div>
+      </div>
+    </div>
+  </div>
+</main>
+<script type="text/held">
+'use strict';
+const $ = (s) => document.querySelector(s);
+const token = location.hash.slice(1);
+const jp = (d) => { const [y, m, dd] = d.split('-'); return `${+y}年${+m}月${+dd}日`; };
+let info = null, role = null, strokes = 0, drawing = false, last = null;
+const cv = $('#cv'), g = cv.getContext('2d');
+
+function showErr(msg, list) {
+  const e = $('#err'); e.hidden = false; e.textContent = msg;
+  if (list && list.length) { const ul = document.createElement('ul'); list.forEach((v) => { const li = document.createElement('li'); li.textContent = v.message; ul.appendChild(li); }); e.appendChild(ul); }
+  window.scrollTo(0, 0);
+}
+async function call(method, body) {
+  const res = await fetch('/api/sign/' + token, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const er = new Error(data.message || '通信に失敗しました。'); er.data = data; throw er; }
+  return data;
+}
+async function load() {
+  try { info = await call('GET'); } catch (e) { $('#body').hidden = true; return showErr(e.message); }
+  $('#body').hidden = false;
+  $('#iClient').textContent = info.client_name + ' 様（' + info.cycle_label + '）';
+  $('#iDoc').textContent = info.doc_name;
+  $('#iDateLabel').textContent = info.date_label; $('#iDate').textContent = jp(info.doc_date);
+  $('#iToday').textContent = jp(info.today);
+  const box = $('#roles'); box.innerHTML = '';
+  info.roles.forEach((r) => {
+    const b = document.createElement('button'); b.className = 'role' + (r.signed ? ' done' : '') + (role === r.role ? ' on' : '');
+    b.innerHTML = ''; b.textContent = r.label; const sm = document.createElement('small'); sm.textContent = r.signed ? '✓ 署名済み' : 'タップして署名'; b.appendChild(sm);
+    b.disabled = r.signed; b.onclick = () => pick(r.role); box.appendChild(b);
+  });
+  if (info.roles.every((r) => r.signed)) { $('#signCard').hidden = true; $('#okMsg').hidden = false; $('#okMsg').textContent = '本人とサービス管理責任者の署名が登録されました。この画面は閉じてかまいません。'; }
+}
+function pick(r) {
+  role = r; const ri = info.roles.find((x) => x.role === r);
+  document.querySelectorAll('.role').forEach((b, i) => b.classList.toggle('on', info.roles[i].role === r));
+  $('#signCard').hidden = false; $('#err').hidden = true;
+  const blocked = ri.violations.length > 0;
+  $('#blocked').hidden = !blocked; $('#signArea').hidden = blocked;
+  if (blocked) {
+    $('#blocked').textContent = '日付の順番が合わないため、今日の日付では署名できません。職員に確認してください。';
+    const ul = document.createElement('ul'); ri.violations.forEach((v) => { const li = document.createElement('li'); li.textContent = v.message; ul.appendChild(li); }); $('#blocked').appendChild(ul);
+    return;
+  }
+  $('#name').value = ri.default_name || '';
+  const ab = $('#agreeBox'); ab.innerHTML = '';
+  ri.statements.forEach((s) => {
+    const l = document.createElement('label'); l.className = 'agree';
+    const c = document.createElement('input'); c.type = 'checkbox'; c.value = s.key; c.onchange = ready;
+    const t = document.createElement('span'); t.textContent = s.text; l.append(c, t); ab.appendChild(l);
+  });
+  setup(); $('#signCard').scrollIntoView();
+}
+const agreed = () => [...document.querySelectorAll('#agreeBox input')];
+// 確認の文すべてにチェックが入り、署名も書かれたら登録できる
+function ready() { $('#send').disabled = !strokes || !agreed().every((c) => c.checked); }
+function setup() {
+  const r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, r.width, r.height);
+  g.strokeStyle = '#111'; g.lineWidth = 2.6; g.lineCap = 'round'; g.lineJoin = 'round';
+  strokes = 0; $('#ph').hidden = false; $('#send').disabled = true;
+}
+const pos = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+cv.addEventListener('pointerdown', (e) => { e.preventDefault(); drawing = true; last = pos(e); try { cv.setPointerCapture(e.pointerId); } catch (x) {} $('#ph').hidden = true; g.beginPath(); g.arc(last.x, last.y, 1.2, 0, 7); g.fillStyle = '#111'; g.fill(); });
+cv.addEventListener('pointermove', (e) => { if (!drawing) return; e.preventDefault(); const p = pos(e); g.beginPath(); g.moveTo(last.x, last.y); g.lineTo(p.x, p.y); g.stroke(); last = p; });
+const end = () => { if (!drawing) return; drawing = false; strokes++; ready(); };
+cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end); cv.addEventListener('pointerleave', end);
+$('#clear').onclick = setup;
+// 書き始める前にスマホの向きを変えたら、枠の大きさに合わせ直す
+window.addEventListener('resize', () => { if (role && !strokes && !$('#signArea').hidden) setup(); });
+$('#send').onclick = async () => {
+  if (!$('#name').value.trim()) return showErr('お名前を入力してください。');
+  if (!strokes) return showErr('署名が書かれていません。');
+  $('#send').disabled = true;
+  try {
+    const r = await call('POST', { role, signer_name: $('#name').value, image: cv.toDataURL('image/png'), strokes, agreed: agreed().filter((c) => c.checked).map((c) => c.value) });
+    $('#err').hidden = true; $('#okMsg').hidden = false;
+    $('#okMsg').textContent = '署名を登録しました（署名日 ' + jp(r.sign_date) + '／登録日時 ' + r.signed_at.replace('T', ' ').replace('+09:00', '') + '）。' + (r.all_done ? '' : '続けて、もう一人の署名をお願いします。');
+    role = null; $('#signCard').hidden = true;
+    if (r.all_done) { $('#body').hidden = true; $('#okMsg').textContent += '本人とサービス管理責任者の署名がそろいました。この画面は閉じてかまいません。'; }
+    else await load();
+    window.scrollTo(0, 0);
+  } catch (e) { showErr(e.message, e.data && e.data.violations); $('#send').disabled = false; }
+};
+load();
+</script>
+<script src="boot.js"></script>
+</body>
+</html>
