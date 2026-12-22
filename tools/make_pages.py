@@ -28,15 +28,11 @@ conv("index.html", [
 conv("app.js", [
     ('<img src="/api/signatures/', '<img data-api-src="/api/signatures/', 1),
     ("window.open(`/#print=", "window.open(`${location.pathname}#print=", 1),
-    ("📱 スマホで署名", "📱 署名", 2),
-    ("スマホ（事業所と同じWi-Fi）のカメラでQRコードを読むか、下のURLを開いて、本人とサービス管理責任者が順に指で署名します。",
-     "下の「署名ページを開く」を押して、本人とサービス管理責任者が順に指で署名します。記録はこのブラウザの中だけにあるため、別の端末では開けません。スマホで署名するときは、最初からスマホでこのページを使ってください。", 1),
-    ("このPCで署名ページを開く（タブレットやペン入力のとき）", "署名ページを開く", 1),
-    ('<div class="url">${esc(r.url)}</div>', "", 1),
+    ("順に指で署名します。</p>", "順に指で署名します。<b>署名が終わるまで、この画面は開いたままにしてください。</b></p>", 1),
 ])
 conv("sign.html", [
     ("<script>\n'use strict';", "<script type=\"text/held\">\n'use strict';", 1),
-    ("location.pathname.split('/').pop()", "location.hash.slice(1)", 1),
+    ("location.pathname.split('/').pop()", "location.hash.slice(1).split('~')[0]", 1),
     ("</body>", '<script src="boot.js"></script>\n</body>', 1),
 ])
 shutil.copy2(os.path.join(ROOT, "public", "style.css"), OUT)

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """ブラウザの中で server.py を呼ぶための橋渡し（boot.js から実行。BASE_URL は boot.js が入れる）"""
-import io, os, sys
+import io, json, os, sys
 from types import SimpleNamespace
 
 os.environ["KSK_DATA_DIR"] = "/data"
@@ -27,7 +27,11 @@ _create = server.create_sign_request
 def create_sign_request(body, port):
     r = _create(body, port)
     url = f"{BASE_URL}sign.html#{r['url'].rsplit('/', 1)[1]}"
-    return {**r, "url": url, "local_url": url, "qr": None}  # 記録はこのブラウザの中だけなので、別の端末では開けない
+    return {**r, "url": url, "local_url": url, "qr": None}  # スマホ用のURLとQRコードは boot.js が付ける
+
+
+def make_qr(url):
+    return json.dumps(server.qr_matrix(url))
 
 
 server.create_sign_request = create_sign_request
