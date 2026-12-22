@@ -31,6 +31,7 @@ def create_sign_request(body, port):
 
 
 server.create_sign_request = create_sign_request
+server.lan_ip = lambda: "localhost"  # ブラウザの中では調べられない（通信もしない）
 
 
 class Call(server.Handler):
