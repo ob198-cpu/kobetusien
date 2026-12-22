@@ -1,0 +1,94 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>使い方</title><style>
+@page{size:A4;margin:15mm}
+body{font-family:"BIZ UDPGothic","Yu Gothic UI",Meiryo,sans-serif;font-size:11pt;line-height:1.7;color:#1c2733;margin:0}
+h1{font-size:19pt;margin:0 0 2mm;border-bottom:3px solid #1f5fbf;padding-bottom:2mm}
+h2{font-size:13.5pt;margin:7mm 0 2mm;color:#1c3a7a;break-after:avoid}
+ol,ul{margin:1mm 0;padding-left:7mm}li{margin:1mm 0}
+.box{background:#fff3cd;border:1px solid #e0a800;border-radius:4px;padding:3mm 4mm;margin:3mm 0}
+table{border-collapse:collapse;width:100%;font-size:10pt;break-inside:avoid}td,th{border:1px solid #888;padding:1.5mm 2.5mm;text-align:left;vertical-align:top}th{background:#eceff3}
+img{border:1px solid #bbb;display:block}figure{margin:3mm 0;break-inside:avoid}figcaption{font-size:9pt;color:#555}
+.two{display:grid;grid-template-columns:1fr 46mm;gap:6mm;align-items:start}
+
+h2{border-left:5px solid #1f5fbf;padding-left:3mm} .pb{break-before:page} .g2{display:grid;grid-template-columns:1fr 1fr;gap:5mm;align-items:start} figure img{max-width:100%}
+</style></head><body>
+<h1>個別支援計画 書類管理システム　使い方（試験版）</h1>
+<div class="box"><b>試験版です。実在の利用者の情報は入れないでください。</b>ログインと通信の暗号化がまだありません。最初から入っている3名は架空の人物です。</div>
+<h2>1. 始める・終わる</h2>
+<ol><li>ZIPを右クリックして「すべて展開」を選びます。インストールは要りません。</li>
+<li>展開したフォルダの <b>start.bat</b> をダブルクリックします。黒い画面が出て、続いてブラウザが開きます。</li>
+<li>Windowsの警告が出たら、受け取ったファイルに間違いないことを確かめて「詳細情報」→「実行」を選びます。</li>
+<li>通信の許可を聞かれたら「プライベート ネットワーク」を許可します（スマホの署名に使います）。</li>
+<li>終わるときは黒い画面を閉じます。使っている間は閉じないでください。</li></ol>
+<p>ブラウザが開かないときは、アドレス欄に <b>http://localhost:8930/</b> と入れます。</p>
+<h2>2. 最初の画面</h2>
+<figure><img src="img/home.jpg" style="width:125mm"><figcaption>全員分のお知らせが並びます。押すと、その方の画面が開きます（表示の例）。</figcaption></figure>
+<ul><li>計画期間の終わりや次の期の始まりの30日前から、お知らせが出ます。</li><li>期間の空白・重なり、確定の遅れ、計画書を渡した記録もれ、3か月に1回の見直しの遅れも出ます。左上の「個別支援計画」を押すと、この画面に戻ります。</li></ul>
+
+<h2 class="pb">3. 利用者と期を追加する</h2>
+<div class="g2"><figure><img src="img/u_client.jpg"><figcaption>左の「＋ 追加」：氏名などを入れます。</figcaption></figure>
+<figure><img src="img/u_cycle.jpg"><figcaption>「＋ 期を追加」：期の名前と実施期間を入れます。</figcaption></figure></div>
+<p>初めての計画で前回のモニタリングが無いときは、「前回の計画がない（初回）」にチェックを入れます。②から始まります。</p>
+<h2>4. 書類を①から順に登録する</h2>
+<figure><img src="img/main.jpg" style="width:120mm"><figcaption>書類の流れ。押すと、その書類が開きます。</figcaption></figure>
+<table><tr><th>書類</th><th>入れる日付</th><th>署名</th></tr>
+<tr><td>① 前回計画のモニタリング</td><td>モニタリングを実施した日</td><td>本人・サービス管理責任者</td></tr>
+<tr><td>② アセスメント</td><td>作成年月日</td><td>なし</td></tr>
+<tr><td>③ 個別支援計画書【原案】</td><td>作成年月日</td><td>なし</td></tr>
+<tr><td>④ 担当者会議 議事録</td><td>開催日</td><td>本人・サービス管理責任者</td></tr>
+<tr><td>⑤ 個別支援計画書（確定）</td><td>作成年月日</td><td>本人・サービス管理責任者</td></tr></table>
+
+<div class="two pb" style="grid-template-columns:1fr 88mm"><div>
+<h2 style="margin-top:0">5. 書類を書いて登録する</h2>
+<ol><li>書類を押し、日付と内容を入れます。</li><li>途中なら「作成中で保存」、書き終えたら「完了として登録」を押します。</li><li>未記入の項目があると一覧が出ます。書き足すときは「戻って書く」を押します。</li></ol>
+<ul><li>⑤には③の原案の内容が写ります。変えた項目は、登録したあとの画面に名前が出ます。</li><li><b>完了にすると、画面からは書き直せません。</b>直し方は「8」を見てください。</li><li>登録した日時は自動で残り、変えられません。</li><li>③の利用開始日は利用者の登録から、生年月日・診断名・住所・電話は前の期の原案から写ります。年齢は作成年月日の時点で自動で出ます。</li><li>①と②の「面接した日」は、その書類の日付と同じ日か、それより前にします。</li><li>④には、本人が出席したかを入れます。同席でないときは理由も書きます。</li></ul></div>
+<figure><img src="img/u_form.jpg"><figcaption>①の入力画面（一部）</figcaption></figure></div>
+<div class="g2"><figure><img src="img/u_missing.jpg"><figcaption>未記入があるときの確認</figcaption></figure><figure><img src="img/u_alert.jpg"><figcaption>日付がさかのぼったときの警告</figcaption></figure></div>
+<h2>6. 日付の警告が出たら</h2>
+<p>日付は、前の書類や署名と同じ日か、それより後にします。さかのぼると警告が出て、直すまで保存できません。「日付を直す」を押し、記録を見て正しい日付に直してください。</p>
+
+<h2 class="pb">7. スマホで署名する（①④⑤）</h2>
+<div class="two"><div><ol><li>書類を完了にして「スマホで署名」を押します。</li><li>PCと同じWi-Fiにつないだスマホで、QRコードを読みます。</li><li>「署名する人」で「本人」を選び、確認の文を読んでチェックを入れます。</li><li>枠の中に指で書いて「署名を登録する」を押します。</li><li>続けて「サービス管理責任者」も同じように署名します。</li><li>PCの表示が二人とも「済み」になったら「閉じる」を押します。</li></ol>
+<figure><img src="img/u_sign.jpg" style="width:112mm"><figcaption>PCに出るQRコード（30分で切れます）</figcaption></figure></div>
+<figure><img src="img/sign.jpg" style="width:44mm"><figcaption>スマホの署名画面</figcaption></figure></div>
+<ul><li>署名日は、署名したその日に決まります。変えられません。</li><li>スマホには書類の名前と日付だけが出ます。<b>中身はPCの画面か印刷したもので本人に見てもらい、説明してから</b>署名してもらってください。</li><li>本人には、電子サインを使うことの承諾を毎回確かめます。⑤では「説明を受け、同意します」も出ます。チェックが無いと署名できません。</li><li>電子サインを望まない方は、紙に署名してもらい、「8」の方法でPDFを登録します。</li><li>スマホが無いときは「このPCで署名ページを開く」からマウスでも書けます。</li></ul>
+
+<h2 class="pb">8. 間違いを手書きPDFで直す</h2>
+<div class="two" style="grid-template-columns:1fr 92mm"><div><ol><li>紙に手書きし、日付と署名も書いて、PDFにします。</li><li>直す書類を開き「手書きPDFで差し替え」を押します。</li><li>PDFを選び、<b>紙に書いた日付</b>を入れます。アップロードした日ではありません。</li><li>どこを間違えたかを書き、「差し替えを登録」を押します。</li></ol>
+<ul><li>元の版も履歴に残ります。</li><li>システムはPDFの文字を読み取りません。紙と同じ日付を入れたか、人が見比べてください。</li><li>PDF以外のファイルと、20MBを超えるものは登録できません。</li></ul></div>
+<figure><img src="img/u_replace.jpg"><figcaption>差し替えの画面</figcaption></figure></div>
+<h2 class="pb">9. 計画書を渡した記録を付ける</h2>
+<div class="two" style="grid-template-columns:1fr 88mm"><div><ol><li>⑤の署名が済んだら、⑤を開いて「渡した記録を付ける」を押します。</li><li>渡した相手、日付、方法、名前を入れて「記録する」を押します。</li><li>本人と相談支援事業者の、二つの記録を付けます。</li></ol>
+<ul><li>⑤の署名より前の日付は記録できません。</li><li>セルフプランなどで相談支援事業者がいないときは「該当なし」を選び、備考に理由を書きます。</li><li>記録は書き直せません。間違えたら、正しい内容をもう1件足します。</li><li>⑤を手書きPDFで差し替えたら、新しい計画書を渡した記録をもう一度付けます。</li></ul></div>
+<figure><img src="img/u_deliver.jpg"><figcaption>渡した記録の画面</figcaption></figure></div>
+<h2>10. 印刷と記録の確認</h2>
+<ul><li>書類の「印刷用表示」を押すと、署名と日時の入ったページが開きます。</li><li>「記録簿」を開くと、登録・差し替え・署名の日時が並びます。書き換えが無いかも確かめられます。</li></ul>
+<h2>11. 困ったとき</h2>
+<table><tr><th style="width:58mm">困りごと</th><th>対処</th></tr>
+<tr><td>スマホで署名画面が開かない</td><td>PCと同じWi-Fiか確かめます。来客用Wi-Fiではつながらないことがあります。だめなときは、PC側の通信の許可が要ります。</td></tr>
+<tr><td>署名用のURLが期限切れ</td><td>「スマホで署名」をもう一度押します。</td></tr>
+<tr><td>「起動できませんでした」と出る</td><td>すでに動いています。前の黒い画面を閉じてから起動します。</td></tr>
+<tr><td>「先に…を登録してください」と出る</td><td>前の書類の登録か署名が済んでいません。</td></tr>
+<tr><td>控えを取りたい・最初に戻したい</td><td>黒い画面を閉じ、「data」フォルダを写します（控え）。別の場所へ移してから起動すると、最初の状態に戻ります。</td></tr></table>
+
+<h2 class="pb">12. 見本ファイルで試す</h2>
+<p>「架空 花子」さんで、上から順に進めてください。日付はすべて2026年です。試すときは、未記入の確認が出ても「このまま完了にする」でかまいません。</p>
+<table>
+<tr><th style="width:8mm">順</th><th>すること</th><th style="width:62mm">こうなれば正常</th></tr>
+<tr><td>1</td><td>①を開き、実施日に<b>今日の日付</b>を入れて「完了として登録」</td><td>①が「完了」「署名待ち 0/2」になる</td></tr>
+<tr><td>2</td><td>「スマホで署名」を押し、スマホでQRコードを読んで二人分を署名（スマホがなければ「このPCで署名ページを開く」からマウスで）</td><td>①が「署名：済み」になり、署名の画像が出る</td></tr>
+<tr><td>3</td><td>①の「手書きPDFで差し替え」で<b>見本4</b>（写真）を選ぶ。実施日12月15日、署名日は二人とも12月16日、理由も入れて登録</td><td>「PDFファイルを選んでください」と出て登録されない</td></tr>
+<tr><td>4</td><td>ファイルを<b>見本1</b>に変えて登録</td><td>①の日付が12月15日になり、履歴に2つの版が残る</td></tr>
+<tr><td>5</td><td>②を開き、今日の日付で「完了として登録」</td><td>②が「完了」になる</td></tr>
+<tr><td>6</td><td>②の「手書きPDFで差し替え」で<b>見本3</b>を選び、作成日に12月10日を入れる</td><td>「日付の順番が合っていません」と出て登録できない</td></tr>
+<tr><td>7</td><td>ファイルを<b>見本2</b>に変え、作成日を12月17日に直し、理由を入れて登録</td><td>②の日付が12月17日になる</td></tr>
+<tr><td>8</td><td>③④⑤を今日の日付で登録し、④と⑤に署名</td><td>5つすべてが完了になる</td></tr>
+<tr><td>9</td><td>⑤の「渡した記録を付ける」で、本人と相談支援事業者の記録を付ける</td><td>⑤に二つの記録が並ぶ</td></tr>
+</table>
+<h2 class="pb">13. この試験版で、まだ仮のもの・無いもの</h2>
+<p><b>仮に入れてある項目</b>（事業所の書類に合わせて直します）</p>
+<ul><li>身体面のアセスメントの「歩行」「階段の昇り降り」「手指を使う細かい作業」と、区分の名前「基本動作」</li><li>計画書とモニタリングの3行目の見出し「生活」</li><li>モニタリングの評価の選択肢「達成・一部達成・未達成」</li></ul>
+<p><b>国の基準に合わせて足した項目</b>（言い方と置き場所は仮です）</p>
+<ul><li>①② 面接した日・方法・人、②は面接の目的の説明、①は家族などとの連絡と見直しの結果</li><li>③⑤ 本人と家族の意向、生活全般の課題、留意事項</li><li>④ 本人の出席と、会議で改めて確かめた意向</li><li>⑤ 同意の文、計画書を渡した記録、3か月に1回の見直しのお知らせ</li></ul>
+<p>見直しの期限は、計画期間の開始日から3か月で数え、次の期の①の実施日で確かめます。未記入があっても、確認のうえで完了にできます。<b>事業所のある自治体の決まりや点検表とは、まだ見比べていません。</b></p>
+<p>そのほか、ログイン、通信の暗号化、今お使いのシステムとの連携もありません。<b>この試験版だけを正式な記録として使わないでください。</b></p>
+</body></html>

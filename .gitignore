@@ -1,0 +1,6 @@
+data/
+__pycache__/
+data_online/
+納品/
+*.db
+既存システムとの比較.pdf

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>個別支援計画 書類管理</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="trial">試験版　架空のデータで試してください（実在の利用者の情報は入れないでください）</div>
+<div class="app">
+  <aside class="side">
+    <h1 id="home" title="お知らせの一覧へ戻る">個別支援計画<br><small>書類管理</small></h1>
+    <div class="side-head"><span>利用者</span><button id="addClient" class="btn sm">＋ 追加</button></div>
+    <ul id="clientList" class="client-list"></ul>
+    <p class="side-note">本日（サーバーの日付）<br><b id="todayLabel"></b></p>
+  </aside>
+  <main id="main" class="main"></main>
+</div>
+
+<!-- 日付の順番の警告 -->
+<dialog id="alertDlg" class="dlg alert">
+  <h2>⚠ 日付の順番が合っていません</h2>
+  <p>時間がさかのぼる日付は登録できません（同じ日は登録できます）。日付を直してから保存してください。</p>
+  <ul id="alertList"></ul>
+  <div class="dlg-foot"><button class="btn primary" id="alertClose">日付を直す</button></div>
+</dialog>
+
+<dialog id="msgDlg" class="dlg">
+  <h2 id="msgTitle"></h2>
+  <p id="msgBody"></p>
+  <div class="dlg-foot"><button class="btn primary" id="msgClose">閉じる</button></div>
+</dialog>
+
+<dialog id="formDlg" class="dlg wide"><form method="dialog" id="formDlgBody"></form></dialog>
+
+<script src="/app.js"></script>
+</body>
+</html>
