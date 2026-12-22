@@ -185,10 +185,9 @@ async function loadState() {
   const st = await api('/api/state');
   S.clients = st.clients; S.today = st.today;
   $('#todayLabel').textContent = jp(st.today);
-  $('#clientList').innerHTML = S.clients.map((c) => `<li data-id="${c.id}" class="${c.id === S.clientId ? 'on' : ''}">${noticeCount(c)}${esc(c.name)}<span class="kana">${esc(c.kana)}</span></li>`).join('');
+  $('#clientList').innerHTML = S.clients.map((c) => `<li data-id="${c.id}" class="${c.id === S.clientId ? 'on' : ''}">${esc(c.name)}<span class="kana">${esc(c.kana)}</span></li>`).join('');
   $$('#clientList li').forEach((li) => { li.onclick = () => selectClient(+li.dataset.id); });
 }
-const noticeCount = (c) => { const n = c.cycles.reduce((t, y) => t + (y.notices || []).length, 0); return n ? `<span class="cnt" title="お知らせ">${n}</span>` : ''; };
 // 最初の画面：全員分のお知らせ（更新の時期・期間の空白など）
 function renderHome() {
   const items = [];
