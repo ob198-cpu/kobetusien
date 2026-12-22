@@ -20,7 +20,6 @@ body.printing .trial{display:none}
 .client-list li.on{background:var(--blue)}
 #home{cursor:pointer}
 .stmt{font-size:12.5px;margin-top:4px;border-top:1px dotted #999;padding-top:4px}
-.client-list .cnt{float:right;background:#ffb300;color:#3a2a00;border-radius:10px;font-size:12px;font-weight:700;padding:0 8px}
 .nlist{list-style:none;margin:0 0 16px;padding:0}
 .nlist li{background:#fff7e0;border-left:4px solid var(--warn);border-radius:4px;padding:8px 12px;margin-bottom:6px;font-size:14px}
 .nlist li.ng{background:#fdecea;border-color:var(--ng)}
