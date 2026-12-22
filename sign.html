@@ -74,7 +74,7 @@ button{font:inherit}
 <script type="text/held">
 'use strict';
 const $ = (s) => document.querySelector(s);
-const token = location.hash.slice(1);
+const token = location.hash.slice(1).split('~')[0];
 const jp = (d) => { const [y, m, dd] = d.split('-'); return `${+y}年${+m}月${+dd}日`; };
 let info = null, role = null, strokes = 0, drawing = false, last = null;
 const cv = $('#cv'), g = cv.getContext('2d');

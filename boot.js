@@ -1,8 +1,10 @@
 'use strict';
 // GitHub Pages 用。server.py をブラウザの中（Pyodide）で動かし、/api/… への通信をそこへ回す。
-// 記録はこのブラウザの IndexedDB に置く。ほかの端末や GitHub には送らない。
+// 記録はこのブラウザの IndexedDB に置く。GitHub には送らない。
+// スマホの署名だけは、QRコードを読んだスマホと WebRTC で直接つないで受け取る。相手を見つけるために PeerJS の無料サービスを使う。
 (() => {
   const PYODIDE = 'https://cdn.jsdelivr.net/pyodide/v0.29.3/full/';
+  const PEERJS = ['https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js', 'sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu'];
   const me = document.currentScript;
   const BASE = new URL('.', me.src).href;
   const realFetch = window.fetch.bind(window);
@@ -57,9 +59,9 @@
   }
 
   // 読む・処理する・保存するを、タブをまたいで1つずつ行う
-  const handle = (method, path, body) => navigator.locks.request('kobetsu-shien', async () => {
+  const handle = (method, path, body, agent = navigator.userAgent) => navigator.locks.request('kobetsu-shien', async () => {
     await pull();
-    const [status, type, bytes] = py.globals.get('call')(method, path, body, navigator.userAgent);
+    const [status, type, bytes] = py.globals.get('call')(method, path, body, agent);
     if (method !== 'GET') {
       try { await push(); } catch (e) {
         ver = -1; // 保存できなかった内容は使わない
@@ -69,9 +71,78 @@
     return new Response(bytes, { status, headers: { 'Content-Type': type } });
   });
 
+  const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } });
+  const loadScript = (src, integrity) => new Promise((ok, ng) => {
+    const s = document.createElement('script'); s.src = src; if (integrity) { s.integrity = integrity; s.crossOrigin = 'anonymous'; }
+    s.onload = ok; s.onerror = () => ng(new Error('必要な部品を読み込めませんでした。ネットの接続を確かめて、開き直してください。')); document.head.appendChild(s);
+  });
+  const limit = (p, ms, msg) => { let t; return Promise.race([p, new Promise((_, ng) => { t = setTimeout(() => ng(new Error(msg)), ms); })]).finally(() => clearTimeout(t)); };
+
+  // ── スマホの署名：PC側（スマホからの接続を待つ） ──
+  let host = null;
+  function hostPeer() {
+    if (host && !host.peer.destroyed) { if (host.peer.disconnected) host.peer.reconnect(); return host.ready; }
+    const id = 'ksk-' + [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const h = { peer: null, ready: null };
+    h.ready = (async () => {
+      if (!window.Peer) await loadScript(...PEERJS);
+      h.peer = new window.Peer(id);
+      h.peer.on('connection', (c) => c.on('data', async (m) => {
+        // スマホから受け付けるのは、署名用の入口だけ。ほかの書類や利用者の一覧は渡さない
+        if (!m || typeof m.path !== 'string' || !/^\/api\/sign\/[A-Za-z0-9_-]{20,64}$/.test(m.path) || !['GET', 'POST'].includes(m.method) || String(m.body || '').length > 3e6) return;
+        let out;
+        try { const r = await handle(m.method, m.path, new TextEncoder().encode(m.body || ''), String(m.agent || '')); out = { id: m.id, status: r.status, body: await r.text() }; } catch (e) { out = { id: m.id, status: 500, body: JSON.stringify({ message: 'PCの画面で処理できませんでした。' }) }; }
+        if (c.open) c.send(out);
+      }));
+      h.peer.on('disconnected', () => setTimeout(() => { if (!h.peer.destroyed && h.peer.disconnected) h.peer.reconnect(); }, 2000));
+      await new Promise((ok, ng) => { h.peer.on('open', ok); h.peer.on('error', ng); });
+      return id;
+    })();
+    h.ready.catch(() => { if (h.peer) h.peer.destroy(); if (host === h) host = null; });
+    host = h; return h.ready;
+  }
+  async function signRequest(body) {
+    const res = await handle('POST', '/api/sign-requests', body);
+    if (!res.ok) return res;
+    const r = await res.json();
+    try {
+      const id = await limit(hostPeer(), 15000, 'timeout');
+      r.url = `${r.local_url}~${id}`; r.qr = JSON.parse(py.globals.get('make_qr')(r.url));
+    } catch (e) { console.warn(e); r.qr = null; r.url = 'スマホとつなぐ準備ができませんでした。ネットの接続を確かめて、「閉じる」を押してからもう一度開いてください。'; }
+    return json(r);
+  }
+
+  // ── スマホの署名：スマホ側（QRコードのURLで開いたとき） ──
+  const phone = /\/sign\.html$/.test(location.pathname) && location.hash.match(/^#[A-Za-z0-9_-]{20,64}~(ksk-[0-9a-f]{24})$/);
+  let myPeer = null, line = null; const waiting = new Map();
+  const LOST = 'PCの画面とつながりませんでした。PCで署名の画面を開いたままにして、もう一度QRコードを読んでください。つながらないときは、PCと同じWi-Fiにしてください。';
+  async function dial() {
+    if (line && line.open) return line;
+    if (!window.Peer) await loadScript(...PEERJS);
+    if (myPeer) myPeer.destroy();
+    const p = myPeer = new window.Peer();
+    return limit(new Promise((ok, ng) => {
+      p.on('error', () => ng(new Error(LOST)));
+      p.on('open', () => {
+        const c = p.connect(phone[1], { reliable: true });
+        c.on('open', () => { line = c; ok(c); });
+        c.on('data', (m) => { const w = waiting.get(m && m.id); if (w) { waiting.delete(m.id); w(m); } });
+      });
+    }), 25000, LOST);
+  }
+  async function viaPc(method, path, body) {
+    try {
+      const c = await dial(); const id = crypto.randomUUID();
+      const m = await limit(new Promise((ok) => { waiting.set(id, ok); c.send({ id, method, path, body, agent: navigator.userAgent }); }), 20000, LOST);
+      return new Response(m.body, { status: m.status, headers: { 'Content-Type': 'application/json' } });
+    } catch (e) { line = null; return json({ error: 'peer', message: LOST }, 503); }
+  }
+
   window.fetch = async (input, opt = {}) => {
+    if (phone && typeof input === 'string' && input.startsWith('/api/')) return viaPc((opt.method || 'GET').toUpperCase(), input, opt.body || '');
     if (typeof input !== 'string' || !input.startsWith('/api/')) return realFetch(input, opt);
     const body = opt.body == null ? new Uint8Array() : new Uint8Array(await new Response(opt.body).arrayBuffer());
+    if (input === '/api/sign-requests') return signRequest(body);
     return handle((opt.method || 'GET').toUpperCase(), input, body);
   };
 
@@ -91,7 +162,7 @@
 
   async function boot() {
     if (!window.WebAssembly || !navigator.locks || !window.indexedDB) throw new Error('このブラウザでは動きません。新しい Chrome・Edge・Safari で開いてください。');
-    await new Promise((ok, ng) => { const s = document.createElement('script'); s.src = PYODIDE + 'pyodide.js'; s.onload = ok; s.onerror = () => ng(new Error('必要な部品を読み込めませんでした。ネットの接続を確かめて、開き直してください。')); document.head.appendChild(s); });
+    await loadScript(PYODIDE + 'pyodide.js');
     py = await window.loadPyodide({ indexURL: PYODIDE });
     await py.loadPackage('sqlite3');
     py.FS.mkdirTree('/app'); py.FS.mkdirTree('/data/uploads');
@@ -103,11 +174,15 @@
     py.runPython(py.FS.readFile('/app/bridge.py', { encoding: 'utf8' }));
     idb = await openIdb();
     await navigator.locks.request('kobetsu-shien', pull);
-    // 準備ができてから、画面のプログラムを動かす
+    start();
+  }
+  // 準備ができてから、画面のプログラムを動かす
+  function start() {
     const held = document.querySelector('script[type="text/held"]');
     const s = document.createElement('script');
     if (held.dataset.src) s.src = held.dataset.src; else s.textContent = held.textContent;
     document.body.appendChild(s); veil.remove();
   }
-  boot().catch((e) => { veil.textContent = e.message || String(e); console.error(e); });
+  if (phone) veil.textContent = 'PCの画面とつないでいます…';
+  (phone ? dial().then(start) : boot()).catch((e) => { veil.textContent = e.message || String(e); console.error(e); });
 })();

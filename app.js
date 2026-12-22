@@ -320,7 +320,7 @@ function renderDoc() {
   // 操作
   h += '<div class="bar">';
   if (!ro) h += '<button class="btn" id="saveDraft">作成中で保存</button><button class="btn primary" id="saveDone">完了として登録</button>';
-  if (ro && s.needs_sign && cur.kind === 'system' && s.signed_roles.length < 2) h += '<button class="btn primary" id="signBtn">📱 署名</button>';
+  if (ro && s.needs_sign && cur.kind === 'system' && s.signed_roles.length < 2) h += '<button class="btn primary" id="signBtn">📱 スマホで署名</button>';
   if (S.stage === 5 && s.complete) h += '<button class="btn primary" id="delivBtn">渡した記録を付ける</button>';
   if (cur) h += '<button class="btn warn" id="replaceBtn">手書きPDFで差し替え</button><button class="btn" id="printBtn">印刷用表示</button>';
   h += '<span class="sp"></span></div>';
@@ -473,11 +473,11 @@ function deliveryDialog() {
 async function signDialog() {
   let r;
   try { r = await post('/api/sign-requests', { cycle_id: S.cycleId, stage: S.stage }); } catch (e) { return handleError(e); }
-  openForm(`<h2>📱 署名</h2>
-  <p>下の「署名ページを開く」を押して、本人とサービス管理責任者が順に指で署名します。記録はこのブラウザの中だけにあるため、別の端末では開けません。スマホで署名するときは、最初からスマホでこのページを使ってください。</p>
-  <div class="qr">${r.qr ? '<canvas id="qrCv"></canvas>' : ''}<div style="flex:1;min-width:220px">
+  openForm(`<h2>📱 スマホで署名</h2>
+  <p>スマホ（事業所と同じWi-Fi）のカメラでQRコードを読むか、下のURLを開いて、本人とサービス管理責任者が順に指で署名します。<b>署名が終わるまで、この画面は開いたままにしてください。</b></p>
+  <div class="qr">${r.qr ? '<canvas id="qrCv"></canvas>' : ''}<div style="flex:1;min-width:220px"><div class="url">${esc(r.url)}</div>
   <p class="small">有効期限：${ts(r.expires_at)} まで（30分）。署名日はこの端末の今日の日付で記録され、順番が合わないときは署名できません。</p>
-  <p><a href="${esc(r.local_url)}" target="_blank" rel="noopener">署名ページを開く</a></p>
+  <p><a href="${esc(r.local_url)}" target="_blank" rel="noopener">このPCで署名ページを開く（タブレットやペン入力のとき）</a></p>
   <p id="signStat" class="note"></p></div></div>
   <div class="dlg-foot"><button type="button" class="btn primary" id="sClose">閉じる</button></div>`, (f, d) => {
     if (r.qr) {
