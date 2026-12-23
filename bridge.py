@@ -24,10 +24,22 @@ def open_db():
 _create = server.create_sign_request
 
 
-def create_sign_request(body, port):
-    r = _create(body, port)
+def create_sign_request(body, port, **k):
+    r = _create(body, port, **k)
     url = f"{BASE_URL}sign.html#{r['url'].rsplit('/', 1)[1]}"
     return {**r, "url": url, "local_url": url, "qr": None}  # スマホ用のURLとQRコードは boot.js が付ける
+
+
+_pad = server.create_pad
+
+
+def create_pad(port):
+    r = _pad(port)
+    url = f"{BASE_URL}pad.html#{r['url'].rsplit('/', 1)[1]}"
+    return {**r, "url": url, "local_url": url, "qr": None}
+
+
+server.create_pad = create_pad
 
 
 def make_qr(url):

@@ -78,18 +78,20 @@
   });
   const limit = (p, ms, msg) => { let t; return Promise.race([p, new Promise((_, ng) => { t = setTimeout(() => ng(new Error(msg)), ms); })]).finally(() => clearTimeout(t)); };
 
-  // ── スマホの署名：PC側（スマホからの接続を待つ） ──
-  let host = null;
-  function hostPeer() {
-    if (host && !host.peer.destroyed) { if (host.peer.disconnected) host.peer.reconnect(); return host.ready; }
-    const id = 'ksk-' + [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  // ── スマホ・iPadの署名：PC側（つながるのを待つ） ──
+  const newId = () => 'ksk-' + [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const OPEN_PATHS = /^\/api\/(sign\/[A-Za-z0-9_-]{20,64}|pad\/[A-Za-z0-9_-]{20,64}(\/open)?)$/;
+  const hosts = {}; // sign=QRコードごとの署名用（タブごと）、pad=iPad用（番号を変えずに使い続ける）
+  function hostPeer(kind = 'sign', id = newId()) {
+    const host = hosts[kind];
+    if (host && !(host.peer && host.peer.destroyed)) { if (host.peer && host.peer.disconnected) host.peer.reconnect(); return host.ready; }
     const h = { peer: null, ready: null };
     h.ready = (async () => {
       if (!window.Peer) await loadScript(...PEERJS);
       h.peer = new window.Peer(id);
       h.peer.on('connection', (c) => c.on('data', async (m) => {
-        // スマホから受け付けるのは、署名用の入口だけ。ほかの書類や利用者の一覧は渡さない
-        if (!m || typeof m.path !== 'string' || !/^\/api\/sign\/[A-Za-z0-9_-]{20,64}$/.test(m.path) || !['GET', 'POST'].includes(m.method) || String(m.body || '').length > 3e6) return;
+        // 受け付けるのは、スマホの署名とiPadの署名アプリの入口だけ。ほかの書類は渡さない
+        if (!m || typeof m.path !== 'string' || !OPEN_PATHS.test(m.path) || !['GET', 'POST'].includes(m.method) || String(m.body || '').length > 3e6) return;
         let out;
         try { const r = await handle(m.method, m.path, new TextEncoder().encode(m.body || ''), String(m.agent || '')); out = { id: m.id, status: r.status, body: await r.text() }; } catch (e) { out = { id: m.id, status: 500, body: JSON.stringify({ message: 'PCの画面で処理できませんでした。' }) }; }
         if (c.open) c.send(out);
@@ -98,8 +100,27 @@
       await new Promise((ok, ng) => { h.peer.on('open', ok); h.peer.on('error', ng); });
       return id;
     })();
-    h.ready.catch(() => { if (h.peer) h.peer.destroy(); if (host === h) host = null; });
-    host = h; return h.ready;
+    h.ready.catch(() => { if (h.peer) h.peer.destroy(); if (hosts[kind] === h) delete hosts[kind]; });
+    hosts[kind] = h; return h.ready;
+  }
+  // iPad用：つないだiPadがある間、どれか1つのタブが同じ番号で待ち続ける
+  let padWaiting = false;
+  function padId() { let v = localStorage.getItem('ksk-pad-host'); if (!v) { v = newId(); localStorage.setItem('ksk-pad-host', v); } return v; }
+  function servePads() {
+    if (padWaiting) return; padWaiting = true;
+    navigator.locks.request('ksk-pad-host', async () => {
+      for (;;) { // 読み直した直後は前の番号が残っていることがあるので、つながるまでくり返す
+        try { await limit(hostPeer('pad', padId()), 15000, 'timeout'); } catch (e) { console.warn(e); if (hosts.pad && hosts.pad.peer) hosts.pad.peer.destroy(); delete hosts.pad; }
+        await new Promise((r) => setTimeout(r, 4000));
+      }
+    });
+  }
+  async function padRequest(body) {
+    const res = await handle('POST', '/api/pads', body);
+    if (!res.ok) return res;
+    const r = await res.json(); servePads();
+    r.url = `${r.local_url}~${padId()}`; r.qr = JSON.parse(py.globals.get('make_qr')(r.url));
+    return json(r);
   }
   async function signRequest(body) {
     const res = await handle('POST', '/api/sign-requests', body);
@@ -113,11 +134,13 @@
   }
 
   // ── スマホの署名：スマホ側（QRコードのURLで開いたとき） ──
-  const phone = /\/sign\.html$/.test(location.pathname) && location.hash.match(/^#[A-Za-z0-9_-]{20,64}~(ksk-[0-9a-f]{24})$/);
+  const phone = /\/(sign|pad)\.html$/.test(location.pathname) && location.hash.match(/^#[A-Za-z0-9_-]{20,64}~(ksk-[0-9a-f]{24})$/);
   let myPeer = null, line = null; const waiting = new Map();
-  const LOST = 'PCの画面とつながりませんでした。PCで署名の画面を開いたままにして、もう一度QRコードを読んでください。つながらないときは、PCと同じWi-Fiにしてください。';
-  async function dial() {
-    if (line && line.open) return line;
+  const LOST = /\/pad\.html$/.test(location.pathname) ? 'PCの画面とつながりませんでした。PCでこのシステムの画面を開いたままにして、同じWi-Fiにつないでください。つながると、名前が出ます。'
+    : 'PCの画面とつながりませんでした。PCで署名の画面を開いたままにして、もう一度QRコードを読んでください。つながらないときは、PCと同じWi-Fiにしてください。';
+  let dialing = null;
+  const dial = () => { if (line && line.open) return Promise.resolve(line); if (!dialing) dialing = connect().finally(() => { dialing = null; }); return dialing; };
+  async function connect() {
     if (!window.Peer) await loadScript(...PEERJS);
     if (myPeer) myPeer.destroy();
     const p = myPeer = new window.Peer();
@@ -143,6 +166,7 @@
     if (typeof input !== 'string' || !input.startsWith('/api/')) return realFetch(input, opt);
     const body = opt.body == null ? new Uint8Array() : new Uint8Array(await new Response(opt.body).arrayBuffer());
     if (input === '/api/sign-requests') return signRequest(body);
+    if (input === '/api/pads' && (opt.method || 'GET').toUpperCase() === 'POST') return padRequest(body);
     return handle((opt.method || 'GET').toUpperCase(), input, body);
   };
 
@@ -175,6 +199,7 @@
     idb = await openIdb();
     await navigator.locks.request('kobetsu-shien', pull);
     start();
+    if (!/\/(sign|pad)\.html$/.test(location.pathname) && !location.hash.startsWith('#print=') && JSON.parse(await (await handle('GET', '/api/pads', new Uint8Array())).text()).pads.length) servePads();
   }
   // 準備ができてから、画面のプログラムを動かす
   function start() {
@@ -184,5 +209,6 @@
     document.body.appendChild(s); veil.remove();
   }
   if (phone) veil.textContent = 'PCの画面とつないでいます…';
-  (phone ? dial().then(start) : boot()).catch((e) => { veil.textContent = e.message || String(e); console.error(e); });
+  // iPadの署名アプリは、PCがまだ開いていなくても画面を出し、つながるのを待つ
+  (phone ? (/\/pad\.html$/.test(location.pathname) ? dial().catch(() => {}).then(start) : dial().then(start)) : boot()).catch((e) => { veil.textContent = e.message || String(e); console.error(e); });
 })();

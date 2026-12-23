@@ -120,6 +120,9 @@ CREATE TABLE IF NOT EXISTS deliveries(
   delivered_on TEXT NOT NULL, method TEXT NOT NULL,
   to_name TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
   recorded_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS pads(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, token TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, closed_at TEXT);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sign_requests(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   token TEXT NOT NULL UNIQUE,
@@ -507,7 +510,25 @@ def state():
             o["progress"] = [is_complete(cy, s) for s in STAGES]
             o["notices"] = notices[cy["id"]]
             cl["cycles"].append(o)
-    return {"clients": clients, "today": today()}
+    r = db().execute("SELECT value FROM settings WHERE key='office_name'").fetchone()
+    return {"clients": clients, "today": today(), "office_name": r["value"] if r else ""}
+
+
+def document_list(stage):
+    """書類の種類ごとの一覧（全利用者）。"""
+    out = []
+    for d in db().execute(
+            "SELECT d.id,d.cycle_id,d.created_at,c.label,c.client_id,cl.name,cl.kana FROM documents d "
+            "JOIN cycles c ON c.id=d.cycle_id JOIN clients cl ON cl.id=c.client_id WHERE d.stage=? ORDER BY d.id DESC", (stage,)).fetchall():
+        vs = db().execute("SELECT id,kind,status,doc_date FROM versions WHERE document_id=? ORDER BY seq DESC", (d["id"],)).fetchall()
+        if not vs:
+            continue
+        cur, files = vs[0], [v["id"] for v in vs if v["kind"] == "handwritten"]
+        signed = len(ROLES) if cur["kind"] == "handwritten" else len(sigs_of(cur["id"]))
+        out.append({"id": d["id"], "cycle_id": d["cycle_id"], "client_id": d["client_id"], "client_name": d["name"], "kana": d["kana"],
+                    "cycle_label": d["label"], "status": cur["status"], "kind": cur["kind"], "doc_date": cur["doc_date"], "created_at": d["created_at"],
+                    "files": len(files), "file_id": files[0] if files else None, "needs_sign": STAGES[stage]["sign"], "signed": signed})
+    return {"documents": out}
 
 
 # ── 書き込み ────────────────────────────────────────────────
@@ -682,7 +703,7 @@ def qr_matrix(text):
         return None
 
 
-def create_sign_request(body, port):
+def create_sign_request(body, port, close_others=True):
     cycle = get_cycle(int(body.get("cycle_id", 0)))
     stage = int(body.get("stage", 0))
     require_stage(cycle, stage)
@@ -699,7 +720,8 @@ def create_sign_request(body, port):
         token = secrets.token_urlsafe(24)
         ts = now_ts()
         exp = (datetime.now(JST) + timedelta(minutes=SIGN_TOKEN_MINUTES)).isoformat(timespec="seconds")
-        db().execute("UPDATE sign_requests SET closed_at=? WHERE document_id=? AND closed_at IS NULL", (ts, d["id"]))
+        if close_others:  # iPadの署名アプリからのときは、スマホ用に出したURLを止めない
+            db().execute("UPDATE sign_requests SET closed_at=? WHERE document_id=? AND closed_at IS NULL", (ts, d["id"]))
         c = db().execute("INSERT INTO sign_requests(token,document_id,version_id,created_at,expires_at) VALUES(?,?,?,?,?)",
                          (token, d["id"], cur["id"], ts, exp))
         audit("sign_request.create", "sign_request", c.lastrowid, {"stage": stage, "version_id": cur["id"], "expires_at": exp}, cycle["id"])
@@ -791,6 +813,76 @@ def do_sign(token, body, user_agent):
         if n >= len(ROLES):
             db().execute("UPDATE sign_requests SET closed_at=? WHERE id=?", (ts, r["id"]))
     return {"ok": True, "signed_at": ts, "sign_date": sign_date, "all_done": n >= len(ROLES)}
+
+
+# ── iPadの署名アプリ ──────────────────────────────────────
+# PCで発行したURLを開いた端末だけが使える。渡すのは、署名を待っている人の名前と書類名・日付だけ。
+PAD_SEEN = {}  # 端末が最後に見に来た時刻（表示用。保存はしない）
+
+
+def create_pad(port):
+    token = secrets.token_urlsafe(24)
+    with tx():
+        c = db().execute("INSERT INTO pads(token,created_at) VALUES(?,?)", (token, now_ts()))
+        audit("pad.create", "pad", c.lastrowid, {})
+    url = f"http://{lan_ip()}:{port}/pad/{token}"
+    return {"ok": True, "id": c.lastrowid, "url": url, "local_url": f"http://localhost:{port}/pad/{token}", "qr": qr_matrix(url)}
+
+
+def pad_list():
+    rows = db().execute("SELECT id,created_at FROM pads WHERE closed_at IS NULL ORDER BY id").fetchall()
+    return {"pads": [{"id": r["id"], "created_at": r["created_at"], "last_seen": PAD_SEEN.get(r["id"])} for r in rows]}
+
+
+def revoke_pad(pad_id):
+    with tx():
+        n = db().execute("UPDATE pads SET closed_at=? WHERE id=? AND closed_at IS NULL", (now_ts(), pad_id)).rowcount
+        if not n:
+            raise ApiError(404, "not_found", "つないでいる端末が見つかりません。")
+        audit("pad.revoke", "pad", pad_id, {})
+    return {"ok": True}
+
+
+def load_pad(token):
+    r = db().execute("SELECT * FROM pads WHERE token=? AND closed_at IS NULL", (token,)).fetchone()
+    if not r:
+        raise ApiError(410, "pad_closed", "この端末は、つながっていません。PCの「iPad署名アプリ」で、もう一度つないでください。")
+    PAD_SEEN[r["id"]] = now_ts()
+    return r
+
+
+def pad_people(token):
+    """署名を待っている人の一覧。人を選ぶと、その人が署名する書類が出る。"""
+    with _lock:
+        load_pad(token)
+        people = {}
+        for d in db().execute(
+                "SELECT d.id,d.cycle_id,d.stage,c.label,c.client_id,cl.name,cl.kana FROM documents d JOIN cycles c ON c.id=d.cycle_id "
+                "JOIN clients cl ON cl.id=c.client_id ORDER BY cl.kana, cl.id, c.id, d.stage").fetchall():
+            if not STAGES[d["stage"]]["sign"]:
+                continue
+            cur = current_version(d["id"])
+            if cur is None or cur["status"] != "done" or cur["kind"] != "system":
+                continue
+            signed = {s["role"] for s in sigs_of(cur["id"])}
+            sabikan = (json.loads(cur["content"] or "{}").get("sabikan") or "").strip()
+            for role in ROLES:
+                if role in signed:
+                    continue
+                key = f"c{d['client_id']}" if role == "honnin" else f"s{sabikan}"
+                p = people.setdefault(key, {"key": key, "role": role, "role_label": "利用者" if role == "honnin" else ROLES[role],
+                                            "name": d["name"] if role == "honnin" else (sabikan or "（氏名が未記入）"),
+                                            "kana": d["kana"] if role == "honnin" else "", "docs": []})
+                p["docs"].append({"cycle_id": d["cycle_id"], "stage": d["stage"], "doc_name": STAGES[d["stage"]]["name"], "cycle_label": d["label"],
+                                  "client_name": d["name"], "date_label": STAGES[d["stage"]]["date_label"], "doc_date": cur["doc_date"]})
+        return {"people": sorted(people.values(), key=lambda p: p["role"] != "honnin"), "today": today()}
+
+
+def pad_open(token, body, port):
+    with _lock:
+        load_pad(token)
+        r = create_sign_request(body, port, close_others=False)
+    return {"ok": True, "token": re.split(r"[/#]", r["local_url"])[-1]}
 
 
 def verify_audit_chain():
@@ -915,6 +1007,10 @@ class Handler(BaseHTTPRequestHandler):
     def route_static(self, path):
         if path.startswith("/s/"):
             path = "/sign.html"
+        elif path.startswith("/pad/"):
+            path = "/pad.html"
+        elif path == "/pad-icon.png":  # iPadのホーム画面に置く絵
+            pass
         elif not self.is_local():  # スマホなどからは署名ページ以外を出さない
             raise ApiError(403, "local_only", "この画面は事業所のPCからだけ使えます。")
         elif path == "/":
@@ -933,11 +1029,23 @@ class Handler(BaseHTTPRequestHandler):
             if method == "GET":
                 return self.send_json(sign_info(m.group(1)))
             return self.send_json(do_sign(m.group(1), self.read_json(), self.headers.get("User-Agent")))
+        m = re.fullmatch(r"/api/pad/([A-Za-z0-9_-]{20,64})(/open)?", path)
+        if m:
+            if method == "GET" and not m.group(2):
+                return self.send_json(pad_people(m.group(1)))
+            if method == "POST" and m.group(2):
+                return self.send_json(pad_open(m.group(1), self.read_json(), port))
+            raise ApiError(404, "not_found", "見つかりません。")
         # ── ここから下は職員の画面だけ ──
         self.guard_staff()
         if method == "GET":
             if path == "/api/state":
                 return self.send_json(state())
+            if path == "/api/documents":
+                stage = int(q.get("stage", "0"))
+                if stage not in STAGES:
+                    raise ApiError(400, "bad_stage", "段階の指定が正しくありません。")
+                return self.send_json(document_list(stage))
             m = re.fullmatch(r"/api/cycles/(\d+)", path)
             if m:
                 return self.send_json(cycle_detail(int(m.group(1))))
@@ -954,6 +1062,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not s:
                     raise ApiError(404, "not_found", "署名がありません。")
                 return self.send_bytes(200, bytes(s["image_png"]), "image/png")
+            if path == "/api/pads":
+                return self.send_json(pad_list())
             if path == "/api/audit/verify":
                 return self.send_json(verify_audit_chain())
             raise ApiError(404, "not_found", "見つかりません。")
@@ -973,6 +1083,16 @@ class Handler(BaseHTTPRequestHandler):
                                  (name, (body.get("kana") or "").strip()[:60], sd, now_ts()))
                 audit("client.create", "client", c.lastrowid, {"name": name})
             return self.send_json({"ok": True, "id": c.lastrowid})
+        if path == "/api/pads":
+            return self.send_json(create_pad(port))
+        if path == "/api/pads/revoke":
+            return self.send_json(revoke_pad(int(body.get("id", 0))))
+        if path == "/api/settings":
+            name = (body.get("office_name") or "").strip()[:60]
+            with tx():
+                db().execute("INSERT INTO settings(key,value) VALUES('office_name',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (name,))
+                audit("settings.office_name", "settings", None, {"name": name})
+            return self.send_json({"ok": True})
         if path == "/api/cycles":
             label = (body.get("label") or "").strip()[:20]
             if not label:
