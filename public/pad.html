@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="署名">
+<title>署名アプリ</title>
+<link rel="apple-touch-icon" href="/pad-icon.png">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:"BIZ UDPGothic","Hiragino Sans","Yu Gothic UI",sans-serif;background:#f4f6f9;color:#212529;font-size:18px;line-height:1.6;-webkit-text-size-adjust:100%;-webkit-user-select:none;user-select:none}
+button,input{font:inherit;color:inherit}
+header{background:#343a40;color:#fff;padding:calc(12px + env(safe-area-inset-top)) 20px 12px;display:flex;align-items:center;gap:16px;min-height:64px}
+header h1{font-size:21px;margin:0;flex:1}
+header button{background:none;border:1px solid #adb5bd;color:#fff;border-radius:8px;padding:8px 18px;font-weight:700}
+main{padding:20px;max-width:1100px;margin:0 auto}
+.lead{font-size:22px;font-weight:700;margin:4px 0 14px}
+h2{font-size:16px;margin:22px 0 8px;color:#495057}
+.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.person{background:#fff;border:2px solid #ced4da;border-radius:12px;padding:18px 16px;text-align:left;min-height:104px}
+.person:active,.doc:active{background:#e7f1ff;border-color:#007bff}
+.person b{display:block;font-size:25px;line-height:1.35}
+.person small,.doc small{color:#6c757d;font-size:14px}
+.docs{display:grid;gap:12px}
+.doc{background:#fff;border:2px solid #ced4da;border-radius:12px;padding:16px 20px;text-align:left}
+.doc b{display:block;font-size:21px}
+.card{background:#fff;border-radius:12px;padding:16px 20px;margin-bottom:14px;box-shadow:0 1px 3px #0002}
+dl{margin:0;display:flex;flex-wrap:wrap;gap:6px 34px}dl div{min-width:0}
+dt{color:#6c757d;font-size:14px}dd{margin:0;font-weight:700;font-size:19px}
+.agree{display:flex;gap:14px;align-items:center;border:2px solid #ced4da;border-radius:10px;padding:14px 16px;margin:10px 0;font-weight:700}
+.agree input{width:30px;height:30px;flex:none;margin:0}
+.name{width:100%;max-width:420px;font-size:20px;padding:10px 12px;border:1px solid #ced4da;border-radius:8px;-webkit-user-select:text;user-select:text}
+label.t{display:block;font-size:15px;font-weight:700;margin:12px 0 4px}
+.sheet{position:relative;border:2px dashed #6c757d;border-radius:12px;background:#fff;height:min(27vh,320px);min-height:190px;overflow:hidden}
+.sheet canvas{width:100%;height:100%;display:block;touch-action:none}
+.sheet .line{position:absolute;left:26px;right:26px;bottom:56px;border-bottom:1px solid #adb5bd;pointer-events:none}
+.sheet .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#adb5bd;font-size:20px;pointer-events:none}
+.btns{display:grid;grid-template-columns:1fr 2fr;gap:14px;margin-top:14px}
+.btn{border:1px solid #ced4da;background:#fff;border-radius:10px;padding:16px;font-weight:700;font-size:20px}
+.btn.primary{background:#007bff;border-color:#007bff;color:#fff}
+.btn:disabled{opacity:.45}
+.msg{border-radius:10px;padding:14px 18px;margin-bottom:14px;font-weight:700}
+.msg.ng{background:#fdecea;color:#a31919;border:2px solid #dc3545}.msg ul{margin:6px 0 0;padding-left:22px;font-weight:400}
+.done{text-align:center;padding:60px 20px}.done b{display:block;font-size:30px;color:#1e7e34;margin-bottom:8px}.done .btn{margin-top:24px;min-width:300px}
+.empty{background:#fff;border-radius:12px;padding:44px 20px;text-align:center;color:#6c757d}
+.small{font-size:14px;color:#6c757d}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1 id="ttl">署名アプリ</h1><button id="back" hidden>名前の一覧へ</button></header>
+<main><div id="err" class="msg ng" hidden></div><div id="view"></div></main>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+const token = location.pathname.split('/').pop();
+const jp = (d) => { const [y, m, dd] = d.split('-'); return `${+y}年${+m}月${+dd}日`; };
+const view = $('#view');
+let person = null, screen = '', timer = null, listed = '';
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function showErr(msg, list) {
+  const e = $('#err'); e.hidden = !msg; e.textContent = msg || '';
+  if (list && list.length) { const ul = el('ul'); list.forEach((v) => ul.append(el('li', '', v.message))); e.append(ul); }
+  if (msg) window.scrollTo(0, 0);
+}
+async function call(path, body) {
+  let res;
+  try { res = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}); }
+  catch (e) { throw new Error('PCとつながりません。PCでこのシステムが動いているか、同じWi-Fiにつながっているかを確かめてください。'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const er = new Error(data.message || '通信に失敗しました。'); er.data = data; throw er; }
+  return data;
+}
+
+// ── 1. 名前の一覧（署名を待っている人だけ。5秒ごとに新しくする） ──
+async function home() {
+  screen = 'home'; person = null; listed = ''; $('#back').hidden = true; $('#ttl').textContent = '署名アプリ'; view.replaceChildren(el('p', 'small', '読み込んでいます…')); showErr('');
+  await drawPeople(); clearInterval(timer); timer = setInterval(drawPeople, 5000);
+}
+async function drawPeople() {
+  let r;
+  try { r = await call('/api/pad/' + token); } catch (e) { if (screen === 'home') { listed = ''; view.replaceChildren(); showErr(e.message); } return; }
+  if (screen !== 'home') return;
+  showErr('');
+  const key = JSON.stringify(r.people); if (key === listed) return; listed = key;
+  view.replaceChildren();
+  if (!r.people.length) { const b = el('div', 'empty'); b.append(el('div', 'lead', '署名を待っている書類はありません'), el('div', '', 'PCで書類を「完了」にすると、ここに名前が出ます。')); view.append(b); return; }
+  view.append(el('p', 'lead', 'お名前を選んでください'));
+  [['利用者', 'honnin'], ['サービス管理責任者', 'sabikan']].forEach(([label, role]) => {
+    const list = r.people.filter((p) => p.role === role); if (!list.length) return;
+    const g = el('div', 'people');
+    list.forEach((p) => { const b = el('button', 'person'); b.append(el('small', '', p.kana || label), el('b', '', p.name), el('small', '', `署名待ち ${p.docs.length}件`)); b.onclick = () => choose(p); g.append(b); });
+    view.append(el('h2', '', label), g);
+  });
+}
+
+// ── 2. その人が署名する書類（1件だけなら、すぐ署名の画面へ） ──
+function choose(p) {
+  clearInterval(timer); person = p; $('#back').hidden = false; showErr('');
+  if (p.docs.length === 1) return openDoc(p.docs[0]);
+  screen = 'docs'; $('#ttl').textContent = p.name + (p.role === 'honnin' ? ' 様' : '');
+  const g = el('div', 'docs');
+  p.docs.forEach((d) => { const b = el('button', 'doc'); b.append(el('b', '', d.doc_name), el('small', '', `${p.role === 'honnin' ? '' : d.client_name + ' 様　'}${d.cycle_label}　${d.date_label} ${jp(d.doc_date)}`)); b.onclick = () => openDoc(d); g.append(b); });
+  view.replaceChildren(el('p', 'lead', '署名する書類を選んでください'), g); window.scrollTo(0, 0);
+}
+
+// ── 3. 署名 ──
+async function openDoc(d) {
+  screen = 'sign'; view.replaceChildren(el('p', 'small', '準備しています…')); let info, t;
+  try { t = (await call(`/api/pad/${token}/open`, { cycle_id: d.cycle_id, stage: d.stage })).token; info = await call('/api/sign/' + t); }
+  catch (e) { view.replaceChildren(); return showErr(e.message); }
+  if (screen !== 'sign') return;
+  const ri = info.roles.find((x) => x.role === person.role);
+  $('#ttl').textContent = person.name + (person.role === 'honnin' ? ' 様' : '') + '　' + ri.label + 'の署名';
+  const card = el('div', 'card'); const dl = el('dl');
+  [['利用者', `${info.client_name} 様（${info.cycle_label}）`], ['書類', info.doc_name], [info.date_label, jp(info.doc_date)], ['署名日（今日・自動）', jp(info.today)]].forEach(([a, b]) => { const x = el('div'); x.append(el('dt', '', a), el('dd', '', b)); dl.append(x); });
+  card.append(dl); view.replaceChildren(card);
+  if (ri.signed) return showErr('この署名は、もう済んでいます。');
+  if (ri.violations.length) return showErr('日付の順番が合わないため、今日の日付では署名できません。職員に確認してください。', ri.violations);
+
+  const form = el('div', 'card');
+  form.append(el('label', 't', 'お名前')); const name = el('input', 'name'); name.type = 'text'; name.autocomplete = 'off'; name.value = ri.default_name || ''; form.append(name);
+  const boxes = ri.statements.map((s) => { const l = el('label', 'agree'); const c = el('input'); c.type = 'checkbox'; c.value = s.key; l.append(c, el('span', '', s.text)); form.append(l); return c; });
+  form.append(el('label', 't', '下の枠の中に、指かペンで署名してください'));
+  const sheet = el('div', 'sheet'); const cv = el('canvas'); const ph = el('div', 'ph', 'ここに署名'); sheet.append(cv, el('div', 'line'), ph); form.append(sheet);
+  const btns = el('div', 'btns'); const clear = el('button', 'btn', '書き直す'); const send = el('button', 'btn primary', '署名を登録する'); btns.append(clear, send); form.append(btns); view.append(form);
+
+  const g = cv.getContext('2d'); let strokes = 0, pen = null, last = null;
+  const ready = () => { send.disabled = !strokes || !boxes.every((c) => c.checked); };
+  const setup = () => {
+    const r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = '#fff'; g.fillRect(0, 0, r.width, r.height); g.strokeStyle = '#111'; g.lineWidth = 3; g.lineCap = g.lineJoin = 'round';
+    strokes = 0; ph.hidden = false; ready();
+  };
+  const pos = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  // 書いている指（ペン）だけを追う。手のひらが触れても線を引かない
+  cv.addEventListener('pointerdown', (e) => { if (pen !== null) return; e.preventDefault(); pen = e.pointerId; last = pos(e); try { cv.setPointerCapture(pen); } catch (x) { /* 続ける */ } ph.hidden = true; g.beginPath(); g.arc(last.x, last.y, 1.4, 0, 7); g.fillStyle = '#111'; g.fill(); });
+  cv.addEventListener('pointermove', (e) => { if (e.pointerId !== pen) return; e.preventDefault(); const p = pos(e); g.beginPath(); g.moveTo(last.x, last.y); g.lineTo(p.x, p.y); g.stroke(); last = p; });
+  const end = (e) => { if (e.pointerId !== pen) return; pen = null; strokes += 1; ready(); };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  boxes.forEach((c) => { c.onchange = ready; }); clear.onclick = setup;
+  window.onresize = () => { if (cv.isConnected && !strokes && pen === null) setup(); }; // 書く前にiPadの向きを変えたとき
+  setup(); window.scrollTo(0, 0);
+
+  send.onclick = async () => {
+    if (!name.value.trim()) return showErr('お名前を入力してください。');
+    send.disabled = true; showErr('');
+    try {
+      await call('/api/sign/' + t, { role: person.role, signer_name: name.value, image: cv.toDataURL('image/png'), strokes, agreed: boxes.filter((c) => c.checked).map((c) => c.value) });
+      finished(d);
+    } catch (e) { showErr(e.message, e.data && e.data.violations); ready(); }
+  };
+}
+
+// ── 4. 登録できた ──
+function finished(d) {
+  screen = 'done'; $('#back').hidden = true; person.docs = person.docs.filter((x) => x !== d);
+  const b = el('div', 'done'); b.append(el('b', '', '✓ 署名を登録しました'), el('div', '', `${d.doc_name}（${d.cycle_label}）`));
+  if (person.docs.length) { const n = el('button', 'btn primary', `続けて署名する（あと${person.docs.length}件）`); n.onclick = () => choose(person); b.append(n, el('br')); }
+  const h = el('button', 'btn', '名前の一覧へ戻る'); h.onclick = home; b.append(h); view.replaceChildren(b); window.scrollTo(0, 0);
+}
+$('#back').onclick = home;
+document.addEventListener('visibilitychange', () => { if (!document.hidden && screen === 'home') drawPeople(); });
+home();
+</script>
+</body>
+</html>

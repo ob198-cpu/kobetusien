@@ -29,13 +29,22 @@ conv("app.js", [
     ('<img src="/api/signatures/', '<img data-api-src="/api/signatures/', 1),
     ("window.open(`/#print=", "window.open(`${location.pathname}#print=", 1),
     ("順に指で署名します。</p>", "順に指で署名します。<b>署名が終わるまで、この画面は開いたままにしてください。</b></p>", 1),
+    ("iPadは、このPCと同じWi-Fiにつなぎます。</li>", "iPadは、このPCと同じWi-Fiにつなぎます。<b>署名の間は、このPCの画面を開いたままにしてください。</b></li>", 1),
+])
+conv("pad.html", [
+    ('href="/pad-icon.png"', 'href="pad-icon.png"', 1),
+    ("<script>\n'use strict';", "<script type=\"text/held\">\n'use strict';", 1),
+    ("location.pathname.split('/').pop()", "location.hash.slice(1).split('~')[0]", 1),
+    ("PCでこのシステムが動いているか、同じWi-Fiにつながっているかを確かめてください。", "PCでこのシステムの画面を開いたままにして、同じWi-Fiにつないでください。", 1),
+    ("</body>", '<script src="boot.js"></script>\n</body>', 1),
 ])
 conv("sign.html", [
     ("<script>\n'use strict';", "<script type=\"text/held\">\n'use strict';", 1),
     ("location.pathname.split('/').pop()", "location.hash.slice(1).split('~')[0]", 1),
     ("</body>", '<script src="boot.js"></script>\n</body>', 1),
 ])
-shutil.copy2(os.path.join(ROOT, "public", "style.css"), OUT)
+for f in ("style.css", "pad-icon.png"):
+    shutil.copy2(os.path.join(ROOT, "public", f), OUT)
 for f in ("server.py", "qrencoder.py"):
     shutil.copy2(os.path.join(ROOT, f), OUT)
 for f in ("boot.js", "bridge.py"):

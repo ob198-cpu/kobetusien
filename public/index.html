@@ -9,10 +9,9 @@
 <body>
 <div class="trial">試験版　架空のデータで試してください（実在の利用者の情報は入れないでください）</div>
 <div class="app">
-  <aside class="side">
-    <h1 id="home" title="お知らせの一覧へ戻る">個別支援計画<br><small>書類管理</small></h1>
-    <div class="side-head"><span>利用者</span><button id="addClient" class="btn sm">＋ 追加</button></div>
-    <ul id="clientList" class="client-list"></ul>
+  <aside class="side" id="side">
+    <button id="menuBtn" type="button" aria-expanded="false">☰ メニュー</button>
+    <nav id="nav"></nav>
     <p class="side-note">本日（サーバーの日付）<br><b id="todayLabel"></b></p>
   </aside>
   <main id="main" class="main"></main>

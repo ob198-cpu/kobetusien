@@ -25,13 +25,23 @@ class OnlineHandler(server.Handler):
 _create = server.create_sign_request
 
 
-def create_sign_request(body, port):
-    r = _create(body, port)
+def create_sign_request(body, port, **k):
+    r = _create(body, port, **k)
     url = f"{base_url or f'http://localhost:{port}'}/s/{r['url'].rsplit('/', 1)[1]}"
     return {**r, "url": url, "local_url": url, "qr": server.qr_matrix(url)}
 
 
 server.create_sign_request = create_sign_request
+_pad = server.create_pad
+
+
+def create_pad(port):
+    r = _pad(port)
+    url = f"{base_url or f'http://localhost:{port}'}/pad/{r['url'].rsplit('/', 1)[1]}"
+    return {**r, "url": url, "local_url": url, "qr": server.qr_matrix(url)}
+
+
+server.create_pad = create_pad
 
 
 def find_cloudflared():

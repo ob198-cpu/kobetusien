@@ -214,9 +214,14 @@ try:
     s, r = req("POST", "/api/cycles", {"client_id": kc, "label": "第1期", "period_start": D(1), "period_end": D(60), "no_prev_monitoring": True}); k = r["id"]
     s, r = save(k, 2, "done", D(-1), {"iv_date": D(0)}); ok("面接した日が作成日より後なら拒否", s == 422 and r["error"] == "interview", r.get("message", ""))
     s, r = save(k, 2, "done", D(0), {"iv_date": D(0), "wish": "働きたい"}); ok("面接した日が同じ日なら登録できる", s == 200)
+    req("POST", "/api/settings", {"office_name": "架空事業所"})
+    s, st = req("GET", "/api/state"); ok("事業所名を登録できる", st["office_name"] == "架空事業所")
+    s, r = req("GET", "/api/documents?stage=9"); ok("一覧：無い種類は拒否", s == 400)
     s, r = save(k, 3, "done", D(0), {"birth": D(1)}); ok("生年月日が作成日より後なら拒否", s == 422 and r["error"] == "birth", r.get("message", ""))
     save(k, 3, "done", D(0), {"birth": "1990-01-01", "address": "架空県見本市1-2-3"})
     s, r = req("POST", "/api/cycles", {"client_id": kc, "label": "第2期", "period_start": D(61), "period_end": D(120)})
+    s2, ls = req("GET", "/api/documents?stage=3"); w = [x for x in ls["documents"] if x["cycle_id"] == k]
+    ok("書類ごとの一覧に、状態・氏名・期・ファイル数が出る", len(w) == 1 and w[0]["status"] == "done" and w[0]["client_id"] == kc and w[0]["files"] == 0 and w[0]["cycle_label"], str(w)[:200])
     s, dt = req("GET", f"/api/cycles/{r['id']}"); ok("次の期の③に、前の期の原案の利用者情報を引き継げる", dt["prev_draft"]["address"] == "架空県見本市1-2-3")
     save(k, 4, "done", D(0)); sign_both(k, 4)
     s, r = deliver(k, "honnin"); ok("計画の確定前は、渡した記録を付けられない", s == 409)
@@ -243,6 +248,27 @@ try:
     n = notes([(10, 200)]); ok("3か月を超える計画期間を知らせる", any("3か月を超えています" in t for t in n[0]), str(n[0]))
     n = notes([(-100, 60)], lambda i: finish(i[0])); ok("3か月以内の見直しの記録が無いことを知らせる", any("見直し" in t and "記録がありません" in t for t in n[0]), str(n[0]))
 
+    print("■ iPadの署名アプリ")
+    s, r = req("POST", "/api/clients", {"name": "試験 端末", "kana": "シケン タンマツ"}); pc = r["id"]
+    s, r = req("POST", "/api/cycles", {"client_id": pc, "label": "第1期", "period_start": D(1), "period_end": D(60)}); pk = r["id"]
+    s, r = req("POST", "/api/pads", {}); pt = r["url"].rsplit("/", 1)[1]; pid = r["id"]
+    ppl = lambda: {(x["name"], x["role"]): x["docs"] for x in req("GET", f"/api/pad/{pt}")[1]["people"]}
+    mine = lambda name, role: [x for x in ppl().get((name, role), []) if x["cycle_id"] == pk]
+    save(pk, 1, "draft", D(0), {"sabikan": "端末 管理者"}); ok("作成中の書類は、iPadの一覧に出ない", not mine("試験 端末", "honnin"))
+    save(pk, 1, "done", D(0), {"sabikan": "端末 管理者", "long_goal": "ひみつの本文"})
+    ok("完了にすると、本人とサビ管の名前がiPadに出る", len(mine("試験 端末", "honnin")) == 1 and len(mine("端末 管理者", "sabikan")) == 1)
+    ok("iPadの一覧に、書類の本文は出ない", "ひみつの本文" not in json.dumps(req("GET", f"/api/pad/{pt}")[1], ensure_ascii=False))
+    s, qr_ = req("POST", "/api/sign-requests", {"cycle_id": pk, "stage": 1}); qt = qr_["url"].rsplit("/", 1)[1]
+    s, o = req("POST", f"/api/pad/{pt}/open", {"cycle_id": pk, "stage": 1}); ok("名前を選ぶと署名の画面を開ける", s == 200 and req("GET", f"/api/sign/{o['token']}")[1]["client_name"] == "試験 端末")
+    ok("iPadで開いても、スマホ用のURLは止まらない", req("GET", f"/api/sign/{qt}")[0] == 200)
+    s, r = req("POST", f"/api/sign/{o['token']}", {"role": "honnin", "signer_name": "試験 端末", "image": im, "strokes": 2, "agreed": ["esign"]})
+    ok("iPadの署名が書類に入り、一覧から名前が消える", s == 200 and [x["role"] for x in req("GET", f"/api/cycles/{pk}")[1]["stages"][0]["current"]["signatures"]] == ["honnin"] and not mine("試験 端末", "honnin") and mine("端末 管理者", "sabikan"))
+    s, r = req("POST", f"/api/pad/{pt}/open", {"cycle_id": pk, "stage": 2}); ok("署名の無い書類はiPadから開けない", s == 400)
+    ok("最後に使われた時刻が分かる", [x for x in req("GET", "/api/pads")[1]["pads"] if x["id"] == pid][0]["last_seen"])
+    ok("でたらめなURLでは一覧が出ない", req("GET", "/api/pad/" + "x" * 32)[0] == 410)
+    req("POST", "/api/pads/revoke", {"id": pid}); ok("つなぎを切ると、一覧も署名も使えない", req("GET", f"/api/pad/{pt}")[0] == 410 and req("POST", f"/api/pad/{pt}/open", {"cycle_id": pk, "stage": 1})[0] == 410)
+    s, r = req("POST", "/api/pads", {}); pt2 = r["url"].rsplit("/", 1)[1]
+
     print("■ つなぎ先の制限")
     import socket
     sk = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -255,6 +281,9 @@ try:
         s, r = req("GET", "/api/state", base=f"http://{lan}:{PORT}"); ok("PC以外のアドレスからは職員の画面のデータを取れない", s == 403, f"{lan} → {s}")
         s, r = req("GET", "/", base=f"http://{lan}:{PORT}"); ok("PC以外のアドレスからは一覧の画面も開けない", s == 403)
         s, r = req("GET", "/app.js", base=f"http://{lan}:{PORT}"); ok("PC以外のアドレスからは職員画面のプログラムも取れない", s == 403)
+        L = f"http://{lan}:{PORT}"
+        ok("iPadからは、署名アプリの画面と名前の一覧だけ開ける", req("GET", f"/pad/{pt2}", base=L)[0] == 200 and req("GET", f"/api/pad/{pt2}", base=L)[0] == 200 and req("GET", "/pad-icon.png", base=L)[0] == 200)
+        ok("iPadからは、つなぐ設定や書類の中身は取れない", req("GET", "/api/pads", base=L)[0] == 403 and req("POST", "/api/pads", {}, base=L)[0] == 403 and req("GET", "/api/documents?stage=1", base=L)[0] == 403)
         s, r = req("POST", "/api/documents/replace?cycle_id=1&stage=1", raw=b"%PDF-" + b"0" * (21 * 1024 * 1024), ctype="application/pdf"); ok("20MBを超えるPDFは受け付けない", s == 413, str(s))
         s2, sr2 = req("POST", "/api/sign-requests", {"cycle_id": cy0, "stage": 4})
         s, r = req("GET", "/s/abc", base=f"http://{lan}:{PORT}"); ok("署名ページだけはLANのアドレスから開ける", s == 200 and b"<canvas" in r)
